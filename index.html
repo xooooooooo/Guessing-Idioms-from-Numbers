@@ -1,0 +1,763 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>數字猜成語 - 健腦認知遊戲</title>
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 Tone.js 用於合成清脆答對音效 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <!-- 引入 Google Fonts: Noto Sans TC -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 50%, #fde68a 100%);
+            color: #451a03;
+            min-height: 100vh;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        /* 卡片陰影與立體感 */
+        .game-card {
+            background: #ffffff;
+            border: 4px solid #f59e0b;
+            box-shadow: 0 12px 28px rgba(180, 83, 9, 0.18), 0 4px 0 #d97706;
+        }
+
+        /* 大型題目展示框 */
+        .puzzle-box {
+            background: linear-gradient(180deg, #fff7ed 0%, #ffedd5 100%);
+            border: 3px dashed #fb923c;
+        }
+
+        /* 選項按鈕動畫 */
+        .option-btn {
+            transition: transform 0.12s ease, box-shadow 0.12s ease, background-color 0.15s;
+            box-shadow: 0 4px 0 #d97706;
+        }
+        .option-btn:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 0 #d97706;
+        }
+        .option-btn:active:not(:disabled) {
+            transform: translateY(2px);
+            box-shadow: 0 2px 0 #d97706;
+        }
+
+        /* 答對彈跳動畫 */
+        @keyframes pop-in {
+            0% { transform: scale(0.85); opacity: 0; }
+            60% { transform: scale(1.06); opacity: 1; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .pop-in {
+            animation: pop-in 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+
+        /* 錯誤搖晃動畫 */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            20%, 60% { transform: translateX(-8px); }
+            40%, 80% { transform: translateX(8px); }
+        }
+        .shake {
+            animation: shake 0.35s ease-in-out;
+        }
+    </style>
+</head>
+<body class="flex flex-col items-center justify-between p-3 sm:p-6">
+
+    <!-- 頂部標題與資訊列 -->
+    <header class="w-full max-w-2xl flex flex-wrap items-center justify-between gap-2 mb-4">
+        <div class="flex items-center gap-2.5">
+            <div class="w-11 h-11 rounded-2xl bg-amber-500 text-white flex items-center justify-center text-2xl shadow-md">
+                🔢
+            </div>
+            <div>
+                <h1 class="text-xl sm:text-2xl font-black text-amber-900 tracking-wide">數字猜成語</h1>
+                <p class="text-xs text-amber-700 font-bold">健腦動動腦 • 孩童長輩都適合</p>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-2">
+            <!-- 分數徽章 -->
+            <div class="bg-white/90 border-2 border-amber-400 rounded-xl px-3 py-1.5 shadow-sm flex items-center gap-2">
+                <span class="text-xs font-bold text-amber-700">得分</span>
+                <span id="score-display" class="text-lg sm:text-xl font-black text-amber-600">0</span>
+            </div>
+            <!-- 音效切換 -->
+            <button id="sound-toggle" class="bg-white/90 hover:bg-white border-2 border-amber-400 rounded-xl px-3 py-1.5 text-sm font-bold text-amber-800 shadow-sm cursor-pointer transition">
+                🔊
+            </button>
+        </div>
+    </header>
+
+    <!-- 模式切換與工具列 -->
+    <div class="w-full max-w-2xl flex flex-wrap items-center justify-between gap-2 mb-4">
+        <div class="flex bg-amber-200/80 p-1 rounded-2xl gap-1">
+            <button id="mode-quiz-btn" class="px-4 py-1.5 rounded-xl text-sm font-black bg-amber-500 text-white shadow cursor-pointer transition">
+                🎯 選擇題模式
+            </button>
+            <button id="mode-show-btn" class="px-4 py-1.5 rounded-xl text-sm font-bold text-amber-900 hover:bg-amber-100 cursor-pointer transition">
+                🎤 帶動猜題模式
+            </button>
+        </div>
+
+        <button id="custom-btn" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm px-4 py-2 rounded-xl shadow cursor-pointer transition flex items-center gap-1.5">
+            <span>⚙️</span> 自訂產生器
+        </button>
+    </div>
+
+    <!-- 遊戲主卡片 -->
+    <main class="w-full max-w-2xl game-card rounded-3xl p-5 sm:p-8 flex flex-col items-center">
+        <!-- 進度條 -->
+        <div class="w-full flex items-center justify-between text-xs sm:text-sm font-bold text-amber-800 mb-2">
+            <span id="progress-text">第 1 題 / 共 10 題</span>
+            <span id="streak-text" class="text-orange-600 hidden">🔥 連對 0 題！</span>
+        </div>
+        <div class="w-full h-3 bg-amber-100 rounded-full overflow-hidden mb-5">
+            <div id="progress-bar" class="h-full bg-gradient-to-r from-amber-400 to-orange-500 transition-all duration-300" style="width: 10%"></div>
+        </div>
+
+        <!-- 數字題目展示區 -->
+        <div id="puzzle-box" class="puzzle-box w-full rounded-2xl py-8 sm:py-10 px-4 text-center mb-5 relative">
+            <div class="text-xs sm:text-sm font-bold text-orange-600 mb-2 tracking-widest">請問這個數字代表哪句成語？</div>
+            <div id="puzzle-display" class="text-4xl sm:text-6xl font-black text-amber-950 tracking-wider leading-tight break-words">
+                1 = 1
+            </div>
+        </div>
+
+        <!-- 提示文字區塊 -->
+        <div id="hint-box" class="w-full bg-sky-50 border-2 border-sky-200 text-sky-900 rounded-xl px-4 py-2.5 text-sm sm:text-base font-bold text-center mb-5 hidden">
+            💡 提示：<span id="hint-text"></span>
+        </div>
+
+        <!-- 選擇題模式選項 -->
+        <div id="quiz-options" class="w-full grid grid-cols-1 sm:grid-cols-2 gap-3 mb-5"></div>
+
+        <!-- 帶動猜題模式控制區 -->
+        <div id="show-controls" class="w-full hidden flex-col items-center gap-3 mb-5">
+            <button id="show-reveal-btn" type="button" class="option-btn w-full sm:w-auto bg-amber-500 hover:bg-amber-600 text-white font-black text-lg px-8 py-3 rounded-2xl cursor-pointer">
+                📣 公布答案
+            </button>
+            <div id="reveal-answer-box" class="w-full bg-emerald-50 border-2 border-emerald-400 rounded-2xl p-4 text-center hidden pop-in">
+                <div class="text-xs font-bold text-emerald-700 mb-1">正確成語</div>
+                <div id="reveal-answer-text" class="text-3xl font-black text-emerald-900 mb-1"></div>
+                <div id="reveal-explain-text" class="text-sm text-emerald-800"></div>
+            </div>
+        </div>
+
+        <!-- 回饋區塊 -->
+        <div id="feedback-box" class="w-full rounded-2xl p-4 text-center mb-5 hidden pop-in">
+            <div id="feedback-title" class="text-xl font-black mb-1"></div>
+            <div id="feedback-explain" class="text-sm font-medium"></div>
+        </div>
+
+        <!-- 底部操作按鈕 -->
+        <div class="w-full flex flex-wrap items-center justify-center gap-3">
+            <button id="hint-btn" type="button" class="bg-sky-100 hover:bg-sky-200 text-sky-900 font-bold px-5 py-2.5 rounded-xl border-2 border-sky-300 cursor-pointer transition">
+                💡 看提示
+            </button>
+            <button id="next-btn" type="button" class="bg-amber-500 hover:bg-amber-600 text-white font-black px-6 py-2.5 rounded-xl shadow cursor-pointer transition hidden">
+                下一題 ➡️
+            </button>
+            <button id="restart-btn" type="button" class="bg-stone-100 hover:bg-stone-200 text-stone-800 font-bold px-5 py-2.5 rounded-xl border-2 border-stone-300 cursor-pointer transition">
+                🔄 重新開始
+            </button>
+        </div>
+    </main>
+
+    <!-- 結算視窗 -->
+    <div id="result-modal" class="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50 hidden">
+        <div class="bg-white border-4 border-amber-500 rounded-3xl p-6 max-w-sm w-full text-center shadow-2xl pop-in">
+            <div id="result-emoji" class="text-5xl mb-2">🎉</div>
+            <h2 id="result-title" class="text-2xl font-black text-amber-900 mb-1">本輪完成！</h2>
+            <p class="text-sm text-amber-700 mb-4">太棒了，繼續動動腦保持活力！</p>
+            <div class="bg-amber-50 border-2 border-amber-200 rounded-2xl p-4 mb-5 space-y-1">
+                <div class="text-sm font-bold text-amber-800">總得分：<span id="result-score" class="text-2xl font-black text-amber-600">0</span></div>
+                <div class="text-sm font-bold text-amber-800">答對題數：<span id="result-correct">0</span> / <span id="result-total">0</span></div>
+            </div>
+            <button id="result-restart-btn" type="button" class="w-full bg-amber-500 hover:bg-amber-600 text-white font-black py-3 rounded-2xl shadow cursor-pointer transition">
+                再玩一輪
+            </button>
+        </div>
+    </div>
+
+    <!-- 自訂產生器視窗 -->
+    <div id="custom-modal" class="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50 hidden">
+        <div class="bg-white border-4 border-emerald-500 rounded-3xl p-5 sm:p-6 max-w-xl w-full shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-xl font-black text-emerald-800">⚙️ 數字猜成語・自訂產生器</h2>
+                <button id="custom-close-x" class="text-gray-400 hover:text-gray-700 text-2xl font-bold leading-none cursor-pointer">×</button>
+            </div>
+
+            <!-- 產生器分頁 -->
+            <div class="flex bg-emerald-50 p-1 rounded-2xl gap-1 mb-4 text-sm font-bold">
+                <button id="tab-single-btn" class="flex-1 py-2 rounded-xl bg-emerald-600 text-white cursor-pointer transition">➕ 單題製作</button>
+                <button id="tab-batch-btn" class="flex-1 py-2 rounded-xl text-emerald-900 hover:bg-emerald-100 cursor-pointer transition">📥 批次匯入/JSON</button>
+                <button id="tab-manage-btn" class="flex-1 py-2 rounded-xl text-emerald-900 hover:bg-emerald-100 cursor-pointer transition">📋 題庫與設定</button>
+            </div>
+
+            <!-- 分頁 1：單題製作 -->
+            <div id="panel-single" class="space-y-3">
+                <div class="flex items-center justify-between">
+                    <label class="text-xs font-bold text-gray-700">數字題目（例：1-1、7878、0+0=0）</label>
+                    <button id="gen-random-draft-btn" type="button" class="text-xs bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold px-2.5 py-1 rounded-lg cursor-pointer">
+                        🎲 隨機帶入範例
+                    </button>
+                </div>
+                <input id="custom-puzzle-input" type="text" placeholder="請輸入數字或符號" class="w-full border-2 border-gray-300 focus:border-emerald-500 rounded-xl px-3 py-2 text-base font-bold outline-none">
+
+                <div>
+                    <label class="block text-xs font-bold text-gray-700 mb-1">成語答案（例：一無所有）</label>
+                    <input id="custom-answer-input" type="text" placeholder="請輸入正確成語" class="w-full border-2 border-gray-300 focus:border-emerald-500 rounded-xl px-3 py-2 text-base font-bold outline-none">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-gray-700 mb-1">提示／解釋（選填）</label>
+                    <input id="custom-hint-input" type="text" placeholder="例如：什麼都沒有" class="w-full border-2 border-gray-300 focus:border-emerald-500 rounded-xl px-3 py-2 text-sm outline-none">
+                </div>
+
+                <div id="custom-error" class="text-xs text-red-600 font-bold hidden text-center">請填寫數字題目與成語答案！</div>
+
+                <div class="flex gap-2 pt-2">
+                    <button id="custom-cancel-btn" type="button" class="flex-1 bg-gray-200 hover:bg-gray-300 text-gray-800 font-bold py-2.5 rounded-xl cursor-pointer">取消</button>
+                    <button id="custom-save-btn" type="button" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-black py-2.5 rounded-xl cursor-pointer">加入題庫並開始</button>
+                </div>
+            </div>
+
+            <!-- 分頁 2：批次匯入 / 匯出 JSON -->
+            <div id="panel-batch" class="space-y-3 hidden">
+                <p class="text-xs text-gray-600 font-medium">
+                    每行一題，格式為：<code class="bg-gray-100 px-1.5 py-0.5 rounded">數字題目|成語答案|提示</code>
+                </p>
+                <textarea id="batch-input" rows="5" placeholder="1+1=2|好事成雙|成雙成對&#10;9999|久久不忘|一直記得" class="w-full border-2 border-gray-300 focus:border-emerald-500 rounded-xl p-3 text-sm font-mono outline-none"></textarea>
+                <div id="batch-status" class="text-xs font-bold text-emerald-700 hidden"></div>
+                <div class="flex flex-wrap gap-2">
+                    <button id="batch-import-btn" type="button" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-black py-2.5 rounded-xl text-sm cursor-pointer">
+                        📥 匯入自訂題庫
+                    </button>
+                    <button id="export-json-btn" type="button" class="bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold px-4 py-2.5 rounded-xl text-sm cursor-pointer">
+                        📋 複製 JSON
+                    </button>
+                </div>
+            </div>
+
+            <!-- 分頁 3：題庫管理與每輪題數設定 -->
+            <div id="panel-manage" class="space-y-4 hidden">
+                <div class="bg-amber-50 border-2 border-amber-200 rounded-2xl p-3 flex items-center justify-between gap-3">
+                    <span class="text-sm font-bold text-amber-900">每輪出題數量</span>
+                    <select id="round-count-select" class="bg-white border-2 border-amber-400 rounded-xl px-3 py-1.5 text-sm font-black text-amber-900 outline-none">
+                        <option value="5">5 題</option>
+                        <option value="10" selected>10 題</option>
+                        <option value="15">15 題</option>
+                        <option value="20">20 題</option>
+                        <option value="all">全部題庫</option>
+                    </select>
+                </div>
+
+                <div>
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-xs font-bold text-gray-700">已建立的自訂題目（<span id="custom-count-label">0</span> 題）</span>
+                        <button id="clear-custom-btn" type="button" class="text-xs text-red-600 hover:underline font-bold cursor-pointer">清空自訂題目</button>
+                    </div>
+                    <div id="custom-list" class="max-h-48 overflow-y-auto space-y-2 border border-gray-200 rounded-2xl p-2.5 bg-gray-50">
+                        <!-- 由 JS 動態渲染 -->
+                    </div>
+                </div>
+
+                <button id="apply-settings-btn" type="button" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-black py-2.5 rounded-xl cursor-pointer">
+                    套用設定並重新開始
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * 內建數字猜成語題庫
+         * 每題包含：puzzle (數字表現)、answer (成語)、hint (提示)、explain (簡短解釋)
+         */
+        const DEFAULT_QUESTIONS = [
+            { puzzle: "0 + 0 = 0", answer: "一無所有", hint: "什麼東西都沒有", explain: "形容完全沒有任何財物或收穫。" },
+            { puzzle: "1 = 1", answer: "一模一樣", hint: "兩個完全相同", explain: "形容完全相同，沒有一點差別。" },
+            { puzzle: "1 - 1", answer: "一心一意", hint: "專心致志（提示：兩個一）", explain: "形容心思非常專一，沒有雜念。" },
+            { puzzle: "1、2、5、6", answer: "丟三落四", hint: "仔細看看少了哪兩個數字？", explain: "形容做事馬虎粗心，容易忘東忘西。" },
+            { puzzle: "2、4、6、8、10", answer: "無獨有偶", hint: "全部都是偶數", explain: "形容剛好有相同的事情或人成對出現。" },
+            { puzzle: "7 ↑ 8 ↓", answer: "七上八下", hint: "看數字和箭頭的方向", explain: "形容心裡非常慌亂不安。" },
+            { puzzle: "3、3、3、2、2", answer: "三三兩兩", hint: "數一數 3 和 2 各有幾個", explain: "形容人數不多，分散結伴而行。" },
+            { puzzle: "9 寸 + 1 寸", answer: "得寸進尺", hint: "合起來變成 1 尺", explain: "比喻貪心不知滿足，得到一點還想更多。" },
+            { puzzle: "1000² = 1000000", answer: "千方百計", hint: "一千的平方", explain: "形容想盡各種辦法與計謀。" },
+            { puzzle: "1 ÷ 100", answer: "百裡挑一", hint: "一百個裡面選一個", explain: "形容非常優秀難得。" },
+            { puzzle: "7 ÷ 2", answer: "不三不四", hint: "除出來的結果是 3.5", explain: "形容人品行或言行不正派，不像樣。" },
+            { puzzle: "1、2、3、4、5、6、0、9", answer: "七零八落", hint: "裡面少了 7 和 8", explain: "形容東西散亂不整齊，或殘破衰敗。" },
+            { puzzle: "3.5", answer: "不三不四", hint: "介於 3 和 4 之間", explain: "介於三與四之間，不是三也不是四。" },
+            { puzzle: "1 + 2 + 3", answer: "接二連三", hint: "1 接著 2 連著 3", explain: "形容事情一個接著一個連續不斷發生。" },
+            { puzzle: "5、10", answer: "一五一十", hint: "一個 5 接著一個 10", explain: "比喻從頭到尾詳細、清楚地說出來。" },
+            { puzzle: "1000 × 10 = 10000", answer: "成千上萬", hint: "數量非常多", explain: "形容數量極多，數也數不清。" },
+            { puzzle: "0000", answer: "四大皆空", hint: "四個都是空的 0", explain: "佛教用語，指世界上一切皆為空。" },
+            { puzzle: "8 ÷ 2", answer: "四分五裂", hint: "分開來看看數字", explain: "形容分散破裂，非常不團結。" },
+            { puzzle: "1、9、9、9", answer: "九九歸一", hint: "很多 9 最後剩下 1", explain: "比喻兜了一大圈，最後還是回到根本。" },
+            { puzzle: "2、3、4、5、6、7、8、9", answer: "缺衣少食", hint: "少了 1（衣）和 10（食）", explain: "形容生活非常困苦，缺乏吃穿。" },
+            { puzzle: "100% × 100%", answer: "十全十美", hint: "百分之百的完美", explain: "形容非常完美，毫無缺陷。" },
+            { puzzle: "3 > 2", answer: "說三道四", hint: "三比二大", explain: "形容在背後隨意批評、議論他人。" },
+            { puzzle: "1000 - 1", answer: "千差萬別", hint: "差了一點點", explain: "形容彼此之間差別非常大。" },
+            { puzzle: "1 2 3 4 5", answer: "五花八門", hint: "按順序數到五", explain: "比喻樣式或花樣非常多。" }
+        ];
+
+        // 載入自訂題目
+        let customQuestions = [];
+        try {
+            customQuestions = JSON.parse(localStorage.getItem('idiomCustomQuestions') || '[]');
+        } catch (e) {
+            customQuestions = [];
+        }
+
+        // 遊戲狀態
+        let mode = 'quiz'; // 'quiz' 或 'show'
+        let roundLimit = localStorage.getItem('idiomRoundLimit') || '10';
+        let roundQuestions = [];
+        let currentIndex = 0;
+        let score = 0;
+        let correctCount = 0;
+        let streak = 0;
+        let answered = false;
+        let soundEnabled = true;
+        let audioReady = false;
+
+        // UI 綁定
+        const scoreEl = document.getElementById('score-display');
+        const soundToggle = document.getElementById('sound-toggle');
+        const modeQuizBtn = document.getElementById('mode-quiz-btn');
+        const modeShowBtn = document.getElementById('mode-show-btn');
+        const progressText = document.getElementById('progress-text');
+        const progressBar = document.getElementById('progress-bar');
+        const streakText = document.getElementById('streak-text');
+        const puzzleBox = document.getElementById('puzzle-box');
+        const puzzleDisplay = document.getElementById('puzzle-display');
+        const hintBox = document.getElementById('hint-box');
+        const hintText = document.getElementById('hint-text');
+        const quizOptionsEl = document.getElementById('quiz-options');
+        const showControlsEl = document.getElementById('show-controls');
+        const revealAnswerBox = document.getElementById('reveal-answer-box');
+        const revealAnswerText = document.getElementById('reveal-answer-text');
+        const revealExplainText = document.getElementById('reveal-explain-text');
+        const showRevealBtn = document.getElementById('show-reveal-btn');
+        const feedbackBox = document.getElementById('feedback-box');
+        const feedbackTitle = document.getElementById('feedback-title');
+        const feedbackExplain = document.getElementById('feedback-explain');
+        const hintBtn = document.getElementById('hint-btn');
+        const nextBtn = document.getElementById('next-btn');
+        const restartBtn = document.getElementById('restart-btn');
+
+        // 結算視窗
+        const resultModal = document.getElementById('result-modal');
+        const resultEmoji = document.getElementById('result-emoji');
+        const resultTitle = document.getElementById('result-title');
+        const resultScore = document.getElementById('result-score');
+        const resultCorrect = document.getElementById('result-correct');
+        const resultTotal = document.getElementById('result-total');
+        const resultRestartBtn = document.getElementById('result-restart-btn');
+
+        // 自訂題目視窗
+        const customBtn = document.getElementById('custom-btn');
+        const customModal = document.getElementById('custom-modal');
+        const customPuzzleInput = document.getElementById('custom-puzzle-input');
+        const customAnswerInput = document.getElementById('custom-answer-input');
+        const customHintInput = document.getElementById('custom-hint-input');
+        const customError = document.getElementById('custom-error');
+        const customCancelBtn = document.getElementById('custom-cancel-btn');
+        const customSaveBtn = document.getElementById('custom-save-btn');
+
+        // 初始化音效
+        function initAudio() {
+            if (audioReady || typeof Tone === 'undefined') return;
+            try {
+                if (Tone.context.state !== 'running') Tone.start();
+                audioReady = true;
+            } catch (e) {}
+        }
+
+        function playTone(type) {
+            if (!soundEnabled || !audioReady || typeof Tone === 'undefined') return;
+            try {
+                const now = Tone.now();
+                const synth = new Tone.Synth().toDestination();
+                if (type === 'correct') {
+                    synth.triggerAttackRelease('C5', '16n', now);
+                    synth.triggerAttackRelease('E5', '16n', now + 0.08);
+                    synth.triggerAttackRelease('G5', '8n', now + 0.16);
+                } else if (type === 'wrong') {
+                    synth.triggerAttackRelease('E3', '8n', now);
+                    synth.triggerAttackRelease('C3', '8n', now + 0.12);
+                } else if (type === 'reveal') {
+                    synth.triggerAttackRelease('A4', '16n', now);
+                    synth.triggerAttackRelease('D5', '8n', now + 0.08);
+                }
+            } catch (e) {}
+        }
+
+        soundToggle.addEventListener('click', () => {
+            soundEnabled = !soundEnabled;
+            soundToggle.textContent = soundEnabled ? '🔊' : '🔇';
+            if (soundEnabled) initAudio();
+        });
+
+        // 取得所有題庫（自訂題目放前面優先出現）
+        function getAllQuestions() {
+            return [...customQuestions, ...DEFAULT_QUESTIONS];
+        }
+
+        // 洗牌演算法
+        function shuffle(arr) {
+            const copy = [...arr];
+            for (let i = copy.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [copy[i], copy[j]] = [copy[j], copy[i]];
+            }
+            return copy;
+        }
+
+        // 開始新一輪遊戲（依自訂每輪題數）
+        function startRound() {
+            const all = getAllQuestions();
+            // 若有自訂題目，確保最新自訂題目在第一輪出現
+            const customPart = [...customQuestions].reverse();
+            const restPart = shuffle(DEFAULT_QUESTIONS);
+            const combined = [...customPart, ...restPart];
+            const limit = roundLimit === 'all' ? combined.length : Math.min(parseInt(roundLimit, 10) || 10, combined.length);
+            roundQuestions = combined.slice(0, limit);
+
+            currentIndex = 0;
+            score = 0;
+            correctCount = 0;
+            streak = 0;
+            scoreEl.textContent = '0';
+            resultModal.classList.add('hidden');
+            loadQuestion();
+        }
+
+        // 載入當前題目
+        function loadQuestion() {
+            answered = false;
+            const q = roundQuestions[currentIndex];
+            const total = roundQuestions.length;
+
+            progressText.textContent = `第 ${currentIndex + 1} 題 / 共 ${total} 題`;
+            progressBar.style.width = `${((currentIndex + 1) / total) * 100}%`;
+
+            if (streak >= 2) {
+                streakText.textContent = `🔥 連對 ${streak} 題！`;
+                streakText.classList.remove('hidden');
+            } else {
+                streakText.classList.add('hidden');
+            }
+
+            puzzleDisplay.textContent = q.puzzle;
+            puzzleBox.classList.remove('shake', 'pop-in');
+            void puzzleBox.offsetWidth;
+            puzzleBox.classList.add('pop-in');
+
+            // 隱藏提示與回饋
+            hintBox.classList.add('hidden');
+            hintText.textContent = q.hint || '念念看數字的諧音或含意喔！';
+            feedbackBox.classList.add('hidden');
+            revealAnswerBox.classList.add('hidden');
+            nextBtn.classList.add('hidden');
+
+            if (mode === 'quiz') {
+                quizOptionsEl.classList.remove('hidden');
+                showControlsEl.classList.add('hidden');
+                renderOptions(q);
+            } else {
+                quizOptionsEl.classList.add('hidden');
+                showControlsEl.classList.remove('hidden');
+                showControlsEl.classList.add('flex');
+                showRevealBtn.classList.remove('hidden');
+                nextBtn.classList.remove('hidden');
+            }
+        }
+
+        // 渲染選擇題選項
+        function renderOptions(currentQ) {
+            quizOptionsEl.innerHTML = '';
+            const pool = getAllQuestions()
+                .map(item => item.answer)
+                .filter((ans, idx, arr) => ans !== currentQ.answer && arr.indexOf(ans) === idx);
+            const distractors = shuffle(pool).slice(0, 3);
+            const options = shuffle([currentQ.answer, ...distractors]);
+
+            options.forEach(optionText => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'option-btn bg-amber-50 hover:bg-amber-100 border-2 border-amber-400 text-amber-950 font-black text-xl py-4 px-4 rounded-2xl cursor-pointer';
+                btn.textContent = optionText;
+                btn.addEventListener('click', () => handleOptionSelect(btn, optionText, currentQ));
+                quizOptionsEl.appendChild(btn);
+            });
+        }
+
+        // 處理選擇題作答
+        function handleOptionSelect(btn, selected, q) {
+            if (answered) return;
+            answered = true;
+            initAudio();
+
+            const allBtns = quizOptionsEl.querySelectorAll('button');
+            allBtns.forEach(b => {
+                b.disabled = true;
+                if (b.textContent === q.answer) {
+                    b.className = 'option-btn bg-emerald-500 border-2 border-emerald-700 text-white font-black text-xl py-4 px-4 rounded-2xl';
+                }
+            });
+
+            feedbackBox.classList.remove('hidden');
+            if (selected === q.answer) {
+                streak++;
+                correctCount++;
+                const earned = 100 + Math.max(0, streak - 1) * 20;
+                score += earned;
+                scoreEl.textContent = score;
+                playTone('correct');
+
+                feedbackBox.className = 'w-full rounded-2xl p-4 text-center mb-5 pop-in bg-emerald-50 border-2 border-emerald-400 text-emerald-900';
+                feedbackTitle.textContent = `🎉 答對了！+${earned} 分`;
+                feedbackExplain.textContent = q.explain || q.hint || '';
+            } else {
+                streak = 0;
+                btn.className = 'option-btn shake bg-red-500 border-2 border-red-700 text-white font-black text-xl py-4 px-4 rounded-2xl';
+                puzzleBox.classList.add('shake');
+                playTone('wrong');
+
+                feedbackBox.className = 'w-full rounded-2xl p-4 text-center mb-5 pop-in bg-red-50 border-2 border-red-300 text-red-900';
+                feedbackTitle.textContent = `😅 差一點！正確答案是「${q.answer}」`;
+                feedbackExplain.textContent = q.explain || q.hint || '';
+            }
+
+            if (streak >= 2) {
+                streakText.textContent = `🔥 連對 ${streak} 題！`;
+                streakText.classList.remove('hidden');
+            } else {
+                streakText.classList.add('hidden');
+            }
+
+            nextBtn.classList.remove('hidden');
+        }
+
+        // 帶動猜題模式：公布答案
+        showRevealBtn.addEventListener('click', () => {
+            initAudio();
+            const q = roundQuestions[currentIndex];
+            revealAnswerText.textContent = q.answer;
+            revealExplainText.textContent = q.explain || q.hint || '';
+            revealAnswerBox.classList.remove('hidden');
+            showRevealBtn.classList.add('hidden');
+            playTone('reveal');
+        });
+
+        // 看提示
+        hintBtn.addEventListener('click', () => {
+            initAudio();
+            hintBox.classList.remove('hidden');
+        });
+
+        // 下一題或結算
+        nextBtn.addEventListener('click', () => {
+            initAudio();
+            if (currentIndex + 1 < roundQuestions.length) {
+                currentIndex++;
+                loadQuestion();
+            } else {
+                resultScore.textContent = score;
+                resultCorrect.textContent = correctCount;
+                resultTotal.textContent = roundQuestions.length;
+                resultEmoji.textContent = correctCount >= roundQuestions.length * 0.7 ? '🏆' : '👏';
+                resultModal.classList.remove('hidden');
+            }
+        });
+
+        // 模式切換
+        modeQuizBtn.addEventListener('click', () => {
+            mode = 'quiz';
+            modeQuizBtn.className = 'px-4 py-1.5 rounded-xl text-sm font-black bg-amber-500 text-white shadow cursor-pointer transition';
+            modeShowBtn.className = 'px-4 py-1.5 rounded-xl text-sm font-bold text-amber-900 hover:bg-amber-100 cursor-pointer transition';
+            loadQuestion();
+        });
+
+        modeShowBtn.addEventListener('click', () => {
+            mode = 'show';
+            modeShowBtn.className = 'px-4 py-1.5 rounded-xl text-sm font-black bg-amber-500 text-white shadow cursor-pointer transition';
+            modeQuizBtn.className = 'px-4 py-1.5 rounded-xl text-sm font-bold text-amber-900 hover:bg-amber-100 cursor-pointer transition';
+            loadQuestion();
+        });
+
+        restartBtn.addEventListener('click', startRound);
+        resultRestartBtn.addEventListener('click', startRound);
+
+        // 自訂產生器視窗事件
+        const customCloseX = document.getElementById('custom-close-x');
+        const tabSingleBtn = document.getElementById('tab-single-btn');
+        const tabBatchBtn = document.getElementById('tab-batch-btn');
+        const tabManageBtn = document.getElementById('tab-manage-btn');
+        const panelSingle = document.getElementById('panel-single');
+        const panelBatch = document.getElementById('panel-batch');
+        const panelManage = document.getElementById('panel-manage');
+        const genRandomDraftBtn = document.getElementById('gen-random-draft-btn');
+        const batchInput = document.getElementById('batch-input');
+        const batchStatus = document.getElementById('batch-status');
+        const batchImportBtn = document.getElementById('batch-import-btn');
+        const exportJsonBtn = document.getElementById('export-json-btn');
+        const roundCountSelect = document.getElementById('round-count-select');
+        const customCountLabel = document.getElementById('custom-count-label');
+        const customListEl = document.getElementById('custom-list');
+        const clearCustomBtn = document.getElementById('clear-custom-btn');
+        const applySettingsBtn = document.getElementById('apply-settings-btn');
+
+        function switchGeneratorTab(tab) {
+            const tabs = [
+                { btn: tabSingleBtn, panel: panelSingle, key: 'single' },
+                { btn: tabBatchBtn, panel: panelBatch, key: 'batch' },
+                { btn: tabManageBtn, panel: panelManage, key: 'manage' }
+            ];
+            tabs.forEach(t => {
+                const active = t.key === tab;
+                t.panel.classList.toggle('hidden', !active);
+                t.btn.className = active
+                    ? 'flex-1 py-2 rounded-xl bg-emerald-600 text-white cursor-pointer transition'
+                    : 'flex-1 py-2 rounded-xl text-emerald-900 hover:bg-emerald-100 cursor-pointer transition';
+            });
+            if (tab === 'manage') renderCustomList();
+        }
+
+        function renderCustomList() {
+            customCountLabel.textContent = customQuestions.length;
+            roundCountSelect.value = roundLimit;
+            if (customQuestions.length === 0) {
+                customListEl.innerHTML = '<div class="text-xs text-gray-400 text-center py-4">目前沒有自訂題目，可至「單題製作」或「批次匯入」新增。</div>';
+                return;
+            }
+            customListEl.innerHTML = '';
+            customQuestions.forEach((item, idx) => {
+                const row = document.createElement('div');
+                row.className = 'flex items-center justify-between bg-white border border-gray-200 rounded-xl px-3 py-2 text-sm';
+                row.innerHTML = `
+                    <div>
+                        <span class="font-black text-amber-900">${item.puzzle}</span>
+                        <span class="text-gray-400 mx-1.5">→</span>
+                        <span class="font-bold text-emerald-700">${item.answer}</span>
+                    </div>
+                    <button type="button" class="text-xs text-red-500 hover:text-red-700 font-bold cursor-pointer" data-idx="${idx}">刪除</button>
+                `;
+                row.querySelector('button').addEventListener('click', () => {
+                    customQuestions.splice(idx, 1);
+                    localStorage.setItem('idiomCustomQuestions', JSON.stringify(customQuestions));
+                    renderCustomList();
+                });
+                customListEl.appendChild(row);
+            });
+        }
+
+        tabSingleBtn.addEventListener('click', () => switchGeneratorTab('single'));
+        tabBatchBtn.addEventListener('click', () => switchGeneratorTab('batch'));
+        tabManageBtn.addEventListener('click', () => switchGeneratorTab('manage'));
+        customCloseX.addEventListener('click', () => customModal.classList.add('hidden'));
+
+        genRandomDraftBtn.addEventListener('click', () => {
+            const drafts = [
+                { puzzle: '1+1=2', answer: '好事成雙', hint: '成雙成對、喜上加喜' },
+                { puzzle: '9999', answer: '久久不忘', hint: '四個九代表長久' },
+                { puzzle: '10000-1', answer: '萬無一失', hint: '幾乎不會出錯' }
+            ];
+            const pick = drafts[Math.floor(Math.random() * drafts.length)];
+            customPuzzleInput.value = pick.puzzle;
+            customAnswerInput.value = pick.answer;
+            customHintInput.value = pick.hint;
+        });
+
+        batchImportBtn.addEventListener('click', () => {
+            const lines = batchInput.value.split('\n').map(l => l.trim()).filter(Boolean);
+            let added = 0;
+            lines.forEach(line => {
+                const [puzzle, answer, hint] = line.split('|').map(s => (s || '').trim());
+                if (puzzle && answer) {
+                    customQuestions.push({ puzzle, answer, hint: hint || '', explain: hint || '' });
+                    added++;
+                }
+            });
+            if (added === 0) {
+                batchStatus.textContent = '⚠️ 沒有偵測到有效題目，請確認格式為「數字|成語|提示」。';
+                batchStatus.className = 'text-xs font-bold text-red-600';
+                batchStatus.classList.remove('hidden');
+                return;
+            }
+            localStorage.setItem('idiomCustomQuestions', JSON.stringify(customQuestions));
+            batchStatus.textContent = `✅ 已成功匯入 ${added} 題！`;
+            batchStatus.className = 'text-xs font-bold text-emerald-700';
+            batchStatus.classList.remove('hidden');
+            batchInput.value = '';
+        });
+
+        exportJsonBtn.addEventListener('click', () => {
+            const payload = JSON.stringify(customQuestions, null, 2);
+            const temp = document.createElement('textarea');
+            temp.value = payload;
+            document.body.appendChild(temp);
+            temp.select();
+            try { document.execCommand('copy'); } catch (e) {}
+            document.body.removeChild(temp);
+            batchStatus.textContent = '📋 已複製自訂題庫 JSON 到剪貼簿！';
+            batchStatus.className = 'text-xs font-bold text-amber-700';
+            batchStatus.classList.remove('hidden');
+        });
+
+        clearCustomBtn.addEventListener('click', () => {
+            customQuestions = [];
+            localStorage.setItem('idiomCustomQuestions', '[]');
+            renderCustomList();
+        });
+
+        applySettingsBtn.addEventListener('click', () => {
+            roundLimit = roundCountSelect.value;
+            localStorage.setItem('idiomRoundLimit', roundLimit);
+            customModal.classList.add('hidden');
+            startRound();
+        });
+
+        customBtn.addEventListener('click', () => {
+            customPuzzleInput.value = '';
+            customAnswerInput.value = '';
+            customHintInput.value = '';
+            batchStatus.classList.add('hidden');
+            customError.classList.add('hidden');
+            switchGeneratorTab('single');
+            customModal.classList.remove('hidden');
+        });
+
+        customCancelBtn.addEventListener('click', () => {
+            customModal.classList.add('hidden');
+        });
+
+        customSaveBtn.addEventListener('click', () => {
+            const p = customPuzzleInput.value.trim();
+            const a = customAnswerInput.value.trim();
+            const h = customHintInput.value.trim();
+            if (!p || !a) {
+                customError.classList.remove('hidden');
+                return;
+            }
+            customQuestions.push({ puzzle: p, answer: a, hint: h, explain: h });
+            localStorage.setItem('idiomCustomQuestions', JSON.stringify(customQuestions));
+            customModal.classList.add('hidden');
+            startRound();
+        });
+
+        // 啟動遊戲
+        window.onload = function () {
+            startRound();
+        };
+    </script>
+</body>
+</html>
